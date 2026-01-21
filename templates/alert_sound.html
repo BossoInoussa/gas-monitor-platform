@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⚠️ ALERTE GAZ - GasMonitor</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            animation: pulse-bg 2s infinite;
+        }
+        
+        @keyframes pulse-bg {
+            0%, 100% { background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); }
+            50% { background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%); }
+        }
+        
+        .alert-container {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+            animation: shake 0.5s infinite;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        
+        .warning-icon {
+            width: 120px;
+            height: 120px;
+            margin: 0 auto 20px;
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 30px rgba(239, 68, 68, 0.5);
+            animation: pulse-icon 1s infinite;
+        }
+        
+        @keyframes pulse-icon {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        .warning-icon i {
+            font-size: 60px;
+            color: white;
+        }
+        
+        h1 {
+            color: #ef4444;
+            font-size: 2.5em;
+            margin-bottom: 20px;
+            animation: flash 1s infinite;
+        }
+        
+        @keyframes flash {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .alert-message {
+            font-size: 1.3em;
+            color: #374151;
+            margin: 20px 0;
+            font-weight: 600;
+        }
+        
+        .value-display {
+            background: #fee2e2;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            border-left: 5px solid #ef4444;
+        }
+        
+        .value-display .label {
+            color: #6b7280;
+            font-size: 0.9em;
+        }
+        
+        .value-display .value {
+            font-size: 3em;
+            color: #dc2626;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        
+        .controls {
+            margin: 30px 0;
+        }
+        
+        button {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 18px 40px;
+            border-radius: 12px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin: 10px;
+            box-shadow: 0 5px 15px rgba(239, 68, 68, 0.4);
+        }
+        
+        button:hover {
+            background: #dc2626;
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(239, 68, 68, 0.6);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        button.stop {
+            background: #10b981;
+        }
+        
+        button.stop:hover {
+            background: #059669;
+        }
+        
+        .info {
+            margin-top: 30px;
+            padding: 15px;
+            background: #fef3c7;
+            border-radius: 10px;
+            color: #92400e;
+            font-size: 0.9em;
+        }
+        
+        .timestamp {
+            color: #6b7280;
+            font-size: 0.9em;
+            margin-top: 20px;
+        }
+        
+        #soundStatus {
+            margin: 15px 0;
+            font-size: 1.1em;
+            font-weight: 600;
+        }
+        
+        .playing {
+            color: #ef4444;
+        }
+        
+        .stopped {
+            color: #10b981;
+        }
+    </style>
+</head>
+<body>
+    <div class="alert-container">
+        <div class="warning-icon">
+            <i class="fas fa-radiation"></i>
+        </div>
+        
+        <h1>⚠️ ALERTE GAZ CRITIQUE</h1>
+        
+        <div class="alert-message">
+            CONCENTRATION DANGEREUSE DÉTECTÉE
+        </div>
+        
+        <div class="value-display">
+            <div class="label">Concentration Mesurée</div>
+            <div class="value" id="currentValue">-- ppm</div>
+            <div class="label">
+                <i class="fas fa-clock"></i> 
+                <span id="alertTime">Chargement...</span>
+            </div>
+        </div>
+        
+        <div id="soundStatus" class="playing">
+            <i class="fas fa-volume-up"></i> Alarme en cours...
+        </div>
+        
+        <div class="controls">
+            <button onclick="playAlarm()">
+                <i class="fas fa-play"></i> Redémarrer l'Alarme
+            </button>
+            <button class="stop" onclick="stopAlarm()">
+                <i class="fas fa-stop"></i> Arrêter l'Alarme
+            </button>
+        </div>
+        
+        <div class="info">
+            <i class="fas fa-exclamation-circle"></i>
+            <strong>Action Requise :</strong> Vérifiez immédiatement la zone surveillée et prenez les mesures de sécurité nécessaires.
+        </div>
+        
+        <div class="timestamp">
+            <i class="far fa-clock"></i> 
+            Alerte générée le <span id="timestamp"></span>
+        </div>
+    </div>
+    
+    <!-- Sons d'alerte -->
+    <audio id="alarmSound" loop>
+        <source src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3" type="audio/mpeg">
+        <source src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" type="audio/mpeg">
+    </audio>
+    
+    <script>
+        let alarm = document.getElementById('alarmSound');
+        let isPlaying = false;
+        
+        // Charger les données de l'alerte depuis l'URL
+        function loadAlertData() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const value = urlParams.get('value') || '--';
+            const timestamp = urlParams.get('time') || new Date().toLocaleString('fr-FR');
+            
+            document.getElementById('currentValue').textContent = value + ' ppm';
+            document.getElementById('alertTime').textContent = timestamp;
+            document.getElementById('timestamp').textContent = timestamp;
+        }
+        
+        // Démarrer l'alarme automatiquement
+        function playAlarm() {
+            alarm.play().then(() => {
+                isPlaying = true;
+                updateStatus();
+                
+                // Vibration du téléphone si supporté
+                if ('vibrate' in navigator) {
+                    // Vibration continue : 200ms ON, 100ms OFF
+                    setInterval(() => {
+                        if (isPlaying) {
+                            navigator.vibrate([200, 100]);
+                        }
+                    }, 300);
+                }
+            }).catch(error => {
+                console.log('Impossible de jouer l\'alarme automatiquement. Cliquez sur le bouton.');
+            });
+        }
+        
+        // Arrêter l'alarme
+        function stopAlarm() {
+            alarm.pause();
+            alarm.currentTime = 0;
+            isPlaying = false;
+            updateStatus();
+            
+            // Arrêter la vibration
+            if ('vibrate' in navigator) {
+                navigator.vibrate(0);
+            }
+        }
+        
+        // Mettre à jour le statut
+        function updateStatus() {
+            const status = document.getElementById('soundStatus');
+            if (isPlaying) {
+                status.innerHTML = '<i class="fas fa-volume-up"></i> Alarme en cours...';
+                status.className = 'playing';
+            } else {
+                status.innerHTML = '<i class="fas fa-volume-mute"></i> Alarme arrêtée';
+                status.className = 'stopped';
+            }
+        }
+        
+        // Demander la permission pour les notifications
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+        
+        // Créer une notification push
+        if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('⚠️ ALERTE GAZ CRITIQUE', {
+                body: 'Concentration dangereuse détectée. Vérifiez immédiatement !',
+                icon: 'https://cdn-icons-png.flaticon.com/512/595/595067.png',
+                requireInteraction: true,
+                vibrate: [200, 100, 200, 100, 200, 100, 400],
+                tag: 'gas-alert'
+            });
+        }
+        
+        // Charger les données au démarrage
+        loadAlertData();
+        
+        // Tenter de jouer l'alarme automatiquement
+        setTimeout(() => {
+            playAlarm();
+        }, 500);
+        
+        // Garder l'écran allumé si l'API est supportée
+        if ('wakeLock' in navigator) {
+            navigator.wakeLock.request('screen').catch(err => {
+                console.log('Wake Lock non disponible:', err);
+            });
+        }
+    </script>
+</body>
+</html>

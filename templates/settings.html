@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paramètres - GasMonitor</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div class="logo-header">
+                    <div class="logo-icon-small">
+                        <i class="fas fa-wind"></i>
+                    </div>
+                    <h1><i class="fas fa-cog"></i> Paramètres</h1>
+                </div>
+            </div>
+            <nav class="nav-menu">
+                <a href="/">
+                    <i class="fas fa-chart-line"></i> Dashboard
+                </a>
+                <a href="/data-page">
+                    <i class="fas fa-database"></i> Données
+                </a>
+                <a href="/settings" class="active">
+                    <i class="fas fa-cog"></i> Paramètres
+                </a>
+                <a href="/logout" class="logout-btn">
+                    <i class="fas fa-sign-out-alt"></i> Déconnexion
+                </a>
+            </nav>
+        </header>
+
+        <div id="alertContainer"></div>
+
+        <div class="dashboard">
+            <!-- SEUIL D'ALERTE -->
+            <div class="card">
+                <h2><i class="fas fa-sliders-h"></i> Seuil d'Alerte</h2>
+                <div class="config-section">
+                    <label><i class="fas fa-exclamation-circle"></i> Seuil de Danger</label>
+                    <input type="number" id="thresholdInput" value="700" min="0" max="1024">
+                    <p style="color: #6b7280; font-size: 0.9em; margin: 10px 0;">
+                        <i class="fas fa-info-circle"></i> Une alerte sera déclenchée si la valeur dépasse ce seuil (défaut: 700).
+                    </p>
+                    <p style="color: #f59e0b; font-size: 0.85em; margin: 10px 0;">
+                        <i class="fas fa-lightbulb"></i> Zone ATTENTION : 60% du seuil (420 pour 700)<br>
+                        <i class="fas fa-radiation"></i> Zone DANGER : À partir du seuil configuré
+                    </p>
+                    <button onclick="updateThreshold()">
+                        <i class="fas fa-save"></i> Mettre à jour le seuil
+                    </button>
+                </div>
+            </div>
+
+            <!-- PROFIL UTILISATEUR -->
+            <div class="card">
+                <h2><i class="fas fa-user-circle"></i> Mon Profil</h2>
+                <div class="config-section">
+                    <label><i class="fas fa-id-badge"></i> Nom</label>
+                    <input type="text" id="nameInput" placeholder="Votre nom">
+                    
+                    <label style="margin-top: 15px;">
+                        <input type="checkbox" id="receiveAlertsCheckbox">
+                        <i class="fas fa-bell"></i> Recevoir les alertes par email
+                    </label>
+                    
+                    <button onclick="updateProfile()" style="margin-top: 15px;">
+                        <i class="fas fa-save"></i> Enregistrer le profil
+                    </button>
+                </div>
+            </div>
+
+            <!-- CONFIGURATION EMAIL -->
+            <div class="card">
+                <h2><i class="fas fa-envelope-open-text"></i> Configuration Email (SMTP)</h2>
+                <div class="config-section">
+                    <label><i class="fas fa-server"></i> Serveur SMTP</label>
+                    <input type="text" id="smtpServer" value="smtp.gmail.com">
+                    
+                    <label><i class="fas fa-plug"></i> Port SMTP</label>
+                    <input type="number" id="smtpPort" value="587">
+                    
+                    <label><i class="fas fa-at"></i> Email d'envoi</label>
+                    <input type="email" id="senderEmail" placeholder="votre.email@gmail.com">
+                    
+                    <label><i class="fas fa-key"></i> Mot de passe d'application</label>
+                    <input type="password" id="senderPassword" placeholder="••••••••••••••••">
+                    <p style="color: #6b7280; font-size: 0.85em; margin: 5px 0;">
+                        <i class="fas fa-info-circle"></i> Pour Gmail, utilisez un <a href="https://support.google.com/accounts/answer/185833" target="_blank" style="color: #667eea;">mot de passe d'application</a>
+                    </p>
+                    
+                    <button onclick="updateEmailConfig()">
+                        <i class="fas fa-save"></i> Enregistrer la configuration
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p><i class="far fa-copyright"></i> 2026 GasMonitor Platform</p>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '';
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadConfig();
+            loadUserSettings();
+        });
+
+        async function loadConfig() {
+            try {
+                const thresholdRes = await fetch(`${API_BASE}/api/config/threshold`);
+                if (thresholdRes.ok) {
+                    const data = await thresholdRes.json();
+                    document.getElementById('thresholdInput').value = data.threshold;
+                }
+                
+                const emailRes = await fetch(`${API_BASE}/api/config/email`);
+                if (emailRes.ok) {
+                    const data = await emailRes.json();
+                    document.getElementById('smtpServer').value = data.smtp_server;
+                    document.getElementById('smtpPort').value = data.smtp_port;
+                    document.getElementById('senderEmail').value = data.sender_email;
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        async function loadUserSettings() {
+            try {
+                const response = await fetch(`${API_BASE}/api/user/settings`);
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('nameInput').value = data.name || '';
+                    document.getElementById('receiveAlertsCheckbox').checked = data.receive_alerts;
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        async function updateThreshold() {
+            const threshold = document.getElementById('thresholdInput').value;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/config/threshold`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ threshold: parseFloat(threshold) })
+                });
+                
+                if (response.ok) {
+                    showNotification('Seuil mis à jour: ' + threshold, 'success');
+                } else {
+                    showNotification('Erreur de mise à jour', 'danger');
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                showNotification('Erreur de communication', 'danger');
+            }
+        }
+
+        async function updateProfile() {
+            const name = document.getElementById('nameInput').value;
+            const receive_alerts = document.getElementById('receiveAlertsCheckbox').checked;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/user/settings`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, receive_alerts })
+                });
+                
+                if (response.ok) {
+                    showNotification('Profil mis à jour', 'success');
+                } else {
+                    showNotification('Erreur de mise à jour', 'danger');
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                showNotification('Erreur de communication', 'danger');
+            }
+        }
+
+        async function updateEmailConfig() {
+            const smtp_server = document.getElementById('smtpServer').value;
+            const smtp_port = parseInt(document.getElementById('smtpPort').value);
+            const sender_email = document.getElementById('senderEmail').value;
+            const sender_password = document.getElementById('senderPassword').value;
+            
+            if (!sender_email || !sender_password) {
+                showNotification('Veuillez remplir tous les champs', 'warning');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/config/email`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ smtp_server, smtp_port, sender_email, sender_password })
+                });
+                
+                if (response.ok) {
+                    showNotification('Configuration email enregistrée', 'success');
+                    document.getElementById('senderPassword').value = '';
+                } else {
+                    showNotification('Erreur d\'enregistrement', 'danger');
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                showNotification('Erreur de communication', 'danger');
+            }
+        }
+
+        function showNotification(message, type) {
+            const alertClass = type === 'success' ? 'alert-success' : 
+                              type === 'warning' ? 'alert-warning' : 
+                              type === 'info' ? 'alert-info' : 'alert-danger';
+            
+            const alert = document.createElement('div');
+            alert.className = `alert ${alertClass}`;
+            alert.textContent = message;
+            
+            const container = document.getElementById('alertContainer');
+            container.insertBefore(alert, container.firstChild);
+            
+            setTimeout(() => alert.remove(), 5000);
+        }
+    </script>
+</body>
+</html>

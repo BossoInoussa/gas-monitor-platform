@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- PWA Meta Tags -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#667eea">
+    
+    <title>Dashboard - GasMonitor</title>
+    
+    <!-- PWA -->
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="icon" type="image/png" href="/static/images/icon-192.png">
+    <link rel="apple-touch-icon" href="/static/images/icon-192.png">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+</head>
+<body>
+    <!-- Bouton Installation PWA -->
+    <div id="installPrompt" style="display: none; position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 1000; background: #667eea; color: white; padding: 15px 25px; border-radius: 50px; box-shadow: 0 5px 20px rgba(0,0,0,0.3); cursor: pointer; animation: bounce 2s infinite;">
+        <i class="fas fa-download"></i> Installer l'application
+    </div>
+
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div class="logo-header">
+                    <div class="logo-icon-small">
+                        <i class="fas fa-wind"></i>
+                    </div>
+                    <h1>
+                        GasMonitor Platform
+                        <span id="statusBadge" class="status-badge status-safe">
+                            <i class="fas fa-shield-alt"></i> SECURISE
+                        </span>
+                    </h1>
+                </div>
+            </div>
+            <nav class="nav-menu">
+                <a href="/" class="active">
+                    <i class="fas fa-chart-line"></i> Dashboard
+                </a>
+                <a href="/data-page">
+                    <i class="fas fa-database"></i> Donnees
+                </a>
+                <a href="/settings">
+                    <i class="fas fa-cog"></i> Parametres
+                </a>
+                <a href="/logout" class="logout-btn">
+                    <i class="fas fa-sign-out-alt"></i> Deconnexion
+                </a>
+            </nav>
+        </header>
+
+        <div id="alertContainer"></div>
+
+        <div class="dashboard">
+            <div class="card">
+                <h2><i class="fas fa-chart-area"></i> Valeur Actuelle</h2>
+                <div class="metric">
+                    <div>
+                        <div class="metric-label">
+                            <i class="fas fa-vial"></i> Concentration de Gaz
+                        </div>
+                        <div class="metric-value" id="currentValue">--</div>
+                    </div>
+                </div>
+                <div class="metric">
+                    <div>
+                        <div class="metric-label">
+                            <i class="fas fa-heartbeat"></i> Etat du Systeme
+                        </div>
+                        <div id="systemStatus" style="color: #10b981; font-weight: bold;">
+                            <i class="fas fa-spinner fa-spin"></i> En attente...
+                        </div>
+                    </div>
+                </div>
+                <div class="metric">
+                    <div>
+                        <div class="metric-label">
+                            <i class="fas fa-clock"></i> Derniere Mise a Jour
+                        </div>
+                        <div id="lastUpdate" style="font-size: 0.9em; color: #6b7280;">Jamais</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2><i class="fas fa-chart-bar"></i> Statistiques</h2>
+                <div class="metric">
+                    <div class="metric-label">
+                        <i class="fas fa-arrow-up"></i> Maximum
+                    </div>
+                    <div id="maxValue" style="color: #ef4444; font-weight: bold;">--</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">
+                        <i class="fas fa-equals"></i> Moyenne
+                    </div>
+                    <div id="avgValue" style="color: #667eea; font-weight: bold;">--</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">
+                        <i class="fas fa-list-ol"></i> Total Mesures
+                    </div>
+                    <div id="totalMeasures" style="color: #10b981; font-weight: bold;">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="charts-row">
+            <div class="card gauge-card-side">
+                <h2><i class="fas fa-tachometer-alt"></i> Jauge en Temps Reel</h2>
+                <div class="gauge-container">
+                    <canvas id="gaugeCanvas"></canvas>
+                    <div class="gauge-value">
+                        <div id="gaugeNumber">--</div>
+                        <div class="gauge-unit">ppm</div>
+                    </div>
+                </div>
+                <div class="gauge-status" id="gaugeStatus">
+                    <i class="fas fa-hourglass-half"></i> En attente...
+                </div>
+            </div>
+
+            <div class="card">
+                <h2><i class="fas fa-chart-line"></i> Evolution Temps Reel (30 dernieres valeurs)</h2>
+                <div class="chart-container">
+                    <canvas id="gasChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p><i class="far fa-copyright"></i> 2026 GasMonitor Platform - Actualisation automatique toutes les 2 secondes</p>
+        </div>
+    </div>
+
+    <style>
+        @keyframes bounce {
+            0%, 100% { transform: translateX(-50%) translateY(0); }
+            50% { transform: translateX(-50%) translateY(-10px); }
+        }
+    </style>
+
+    <script>
+        console.log("=== DEMARRAGE DASHBOARD ===");
+        
+        // ========== ENREGISTREMENT SERVICE WORKER (PWA) ==========
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/static/service-worker.js')
+                    .then(reg => console.log('✅ Service Worker enregistre'))
+                    .catch(err => console.log('⚠️ Service Worker non disponible:', err));
+            });
+        }
+
+        // ========== INSTALLATION PWA ==========
+        let deferredPrompt;
+        const installPrompt = document.getElementById('installPrompt');
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            console.log('💡 Installation PWA disponible');
+            e.preventDefault();
+            deferredPrompt = e;
+            installPrompt.style.display = 'block';
+        });
+
+        installPrompt.addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                console.log('Installation PWA:', outcome);
+                deferredPrompt = null;
+                installPrompt.style.display = 'none';
+            }
+        });
+
+        // Cacher le bouton si déjà installé
+        window.addEventListener('appinstalled', () => {
+            console.log('✅ Application installée');
+            installPrompt.style.display = 'none';
+        });
+        
+        let chart = null;
+        let gaugeCtx = null;
+        let currentAngle = 0;
+        let targetAngle = 0;
+        let currentThreshold = 700;
+        const API_BASE = '';
+        
+        let autoRefreshInterval = null;
+        let alertSound = null;
+        let lastAlertStatus = 'NORMAL';
+        let soundPlaying = false;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Dashboard initialise');
+            
+            initChart();
+            initGauge();
+            initAlertSound();
+            loadConfig();
+            refreshData();
+            startAutoRefresh();
+            
+            // Demander permission notifications (mobile)
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().then(permission => {
+                    console.log('Permission notifications:', permission);
+                });
+            }
+        });
+
+        function initAlertSound() {
+            try {
+                alertSound = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+                alertSound.loop = true;
+                alertSound.volume = 1.0;
+                console.log("Son d'alerte initialise");
+            } catch (e) {
+                console.error("Erreur initialisation son:", e);
+            }
+        }
+
+        function playAlertSound() {
+            if (!alertSound || soundPlaying) return;
+            
+            alertSound.play()
+                .then(() => {
+                    soundPlaying = true;
+                    console.log("🔊 ALERTE SONORE DECLENCHEE");
+                    showSoundNotification();
+                    
+                    // Vibration mobile
+                    if ('vibrate' in navigator) {
+                        navigator.vibrate([200, 100, 200, 100, 200, 100, 400]);
+                        console.log('📳 Vibration activée');
+                    }
+                    
+                    // Notification push
+                    if ('Notification' in window && Notification.permission === 'granted') {
+                        new Notification('⚠️ ALERTE GAZ CRITIQUE', {
+                            body: 'Concentration dangereuse detectee ! Verifiez immediatement.',
+                            icon: '/static/images/icon-192.png',
+                            badge: '/static/images/icon-192.png',
+                            vibrate: [200, 100, 200, 100, 200],
+                            requireInteraction: true,
+                            tag: 'gas-alert'
+                        });
+                        console.log('🔔 Notification envoyée');
+                    }
+                })
+                .catch(err => {
+                    console.log("Son: interaction utilisateur requise");
+                });
+        }
+
+        function stopAlertSound() {
+            if (!alertSound || !soundPlaying) return;
+            
+            try {
+                alertSound.pause();
+                alertSound.currentTime = 0;
+                soundPlaying = false;
+                console.log("Alerte sonore arretee");
+                
+                const notification = document.querySelector('.sound-notification');
+                if (notification) notification.remove();
+                
+                // Arrêter vibration
+                if ('vibrate' in navigator) {
+                    navigator.vibrate(0);
+                }
+            } catch (e) {
+                console.error("Erreur arret son:", e);
+            }
+        }
+
+        function showSoundNotification() {
+            const existing = document.querySelector('.sound-notification');
+            if (existing) return;
+            
+            const notification = document.createElement('div');
+            notification.className = 'alert alert-danger sound-notification';
+            notification.style.display = 'flex';
+            notification.style.alignItems = 'center';
+            notification.style.gap = '15px';
+            notification.innerHTML = `
+                <i class="fas fa-volume-up" style="font-size: 1.5em;"></i>
+                <div style="flex: 1;">
+                    <strong>ALERTE SONORE ACTIVEE</strong><br>
+                    <span style="font-size: 0.9em;">Cliquez sur le bouton pour desactiver l'alarme</span>
+                </div>
+                <button onclick="stopAlertSound()" style="padding: 10px 20px; background: #dc2626; border: none; border-radius: 8px; color: white; cursor: pointer;">
+                    <i class="fas fa-volume-mute"></i> Arreter
+                </button>
+            `;
+            
+            const container = document.getElementById('alertContainer');
+            container.insertBefore(notification, container.firstChild);
+        }
+
+        function startAutoRefresh() {
+            autoRefreshInterval = setInterval(() => {
+                refreshData();
+            }, 2000);
+            console.log("Actualisation automatique activee (2s)");
+        }
+
+        function stopAutoRefresh() {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+                autoRefreshInterval = null;
+            }
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('gasChart');
+            if (!ctx) {
+                console.error("Canvas gasChart non trouve");
+                return;
+            }
+            
+            chart = new Chart(ctx.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Concentration de Gaz',
+                        data: [],
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        borderWidth: 3,
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    }, {
+                        label: 'Seuil Attention (600)',
+                        data: [],
+                        borderColor: '#f59e0b',
+                        borderDash: [5, 5],
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false
+                    }, {
+                        label: 'Seuil Danger (700)',
+                        data: [],
+                        borderColor: '#ef4444',
+                        borderDash: [5, 5],
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 750 },
+                    plugins: {
+                        legend: { display: true, position: 'top' }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 1024,
+                            title: { display: true, text: 'Valeur Capteur (0-1024)' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Temps' }
+                        }
+                    }
+                }
+            });
+            
+            console.log("Chart initialise");
+        }
+
+        function initGauge() {
+            const canvas = document.getElementById('gaugeCanvas');
+            if (!canvas) {
+                console.error("Canvas gaugeCanvas non trouve");
+                return;
+            }
+            
+            gaugeCtx = canvas.getContext('2d');
+            canvas.width = 400;
+            canvas.height = 300;
+            animateGauge();
+            
+            console.log("Jauge initialisee");
+        }
+
+        function animateGauge() {
+            if (!gaugeCtx) return;
+            
+            const diff = targetAngle - currentAngle;
+            currentAngle += diff * 0.1;
+            drawGauge();
+            requestAnimationFrame(animateGauge);
+        }
+
+        function drawGauge() {
+            if (!gaugeCtx) return;
+            
+            const canvas = gaugeCtx.canvas;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height - 50;
+            const radius = 120;
+            
+            gaugeCtx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(centerX, centerY, radius, Math.PI, 2 * Math.PI);
+            gaugeCtx.lineWidth = 20;
+            gaugeCtx.strokeStyle = '#e5e7eb';
+            gaugeCtx.stroke();
+            
+            const normalAngle = Math.PI + (Math.PI * 0.3333);
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(centerX, centerY, radius, Math.PI, normalAngle);
+            gaugeCtx.lineWidth = 20;
+            gaugeCtx.strokeStyle = '#10b981';
+            gaugeCtx.stroke();
+            
+            const attentionAngle = Math.PI + (Math.PI * 0.6667);
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(centerX, centerY, radius, normalAngle, attentionAngle);
+            gaugeCtx.strokeStyle = '#f59e0b';
+            gaugeCtx.lineWidth = 20;
+            gaugeCtx.stroke();
+            
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(centerX, centerY, radius, attentionAngle, 2 * Math.PI);
+            gaugeCtx.strokeStyle = '#ef4444';
+            gaugeCtx.lineWidth = 20;
+            gaugeCtx.stroke();
+            
+            const graduations = [
+                { angle: 0.0, label: '0' },
+                { angle: 0.1667, label: '300' },
+                { angle: 0.3333, label: '599' },
+                { angle: 0.5, label: '650' },
+                { angle: 0.6667, label: '699' },
+                { angle: 0.8333, label: '862' },
+                { angle: 1.0, label: '1024' }
+            ];
+            
+            graduations.forEach(grad => {
+                const angle = Math.PI + (grad.angle * Math.PI);
+                const startX = centerX + (radius - 15) * Math.cos(angle);
+                const startY = centerY + (radius - 15) * Math.sin(angle);
+                const endX = centerX + (radius + 5) * Math.cos(angle);
+                const endY = centerY + (radius + 5) * Math.sin(angle);
+                
+                gaugeCtx.beginPath();
+                gaugeCtx.moveTo(startX, startY);
+                gaugeCtx.lineTo(endX, endY);
+                gaugeCtx.lineWidth = 2;
+                gaugeCtx.strokeStyle = '#374151';
+                gaugeCtx.stroke();
+                
+                const labelX = centerX + (radius + 25) * Math.cos(angle);
+                const labelY = centerY + (radius + 25) * Math.sin(angle);
+                
+                gaugeCtx.fillStyle = '#374151';
+                gaugeCtx.font = 'bold 13px Arial';
+                gaugeCtx.textAlign = 'center';
+                gaugeCtx.fillText(grad.label, labelX, labelY);
+            });
+            
+            const needleAngle = Math.PI + currentAngle;
+            const needleLength = radius - 20;
+            const needleX = centerX + needleLength * Math.cos(needleAngle);
+            const needleY = centerY + needleLength * Math.sin(needleAngle);
+            
+            gaugeCtx.beginPath();
+            gaugeCtx.moveTo(centerX, centerY);
+            gaugeCtx.lineTo(needleX, needleY);
+            gaugeCtx.lineWidth = 4;
+            gaugeCtx.strokeStyle = '#667eea';
+            gaugeCtx.lineCap = 'round';
+            gaugeCtx.stroke();
+            
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(centerX, centerY, 8, 0, 2 * Math.PI);
+            gaugeCtx.fillStyle = '#667eea';
+            gaugeCtx.fill();
+        }
+
+        function updateGauge(value) {
+            let ratio;
+            
+            if (value <= 599) {
+                ratio = (value / 599) * 0.3333;
+            } else if (value <= 699) {
+                ratio = 0.3333 + ((value - 600) / 99) * 0.3333;
+            } else {
+                ratio = 0.6667 + ((value - 700) / 324) * 0.3333;
+                if (ratio > 1) ratio = 1;
+            }
+            
+            targetAngle = ratio * Math.PI;
+            
+            document.getElementById('gaugeNumber').textContent = Math.round(value);
+            
+            const statusEl = document.getElementById('gaugeStatus');
+            
+            if (value >= 700) {
+                statusEl.innerHTML = '<i class="fas fa-radiation"></i> DANGER - Concentration Critique';
+                statusEl.style.background = '#fee2e2';
+                statusEl.style.color = '#991b1b';
+            } else if (value >= 600) {
+                statusEl.innerHTML = '<i class="fas fa-exclamation-triangle"></i> ATTENTION - Approche du Seuil';
+                statusEl.style.background = '#fef3c7';
+                statusEl.style.color = '#92400e';
+            } else {
+                statusEl.innerHTML = '<i class="fas fa-check-circle"></i> NORMAL - Niveau Securise';
+                statusEl.style.background = '#d1fae5';
+                statusEl.style.color = '#065f46';
+            }
+        }
+
+        async function refreshData() {
+            try {
+                await loadLatestData();
+                await loadAllData();
+                await loadStatistics();
+            } catch (error) {
+                console.error("Erreur refresh:", error);
+            }
+        }
+
+        async function loadLatestData() {
+            try {
+                const response = await fetch(`${API_BASE}/api/data/latest`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log(">>> DONNEE RECUE:", data.value, "Status:", data.status);
+                    updateCurrentValue(data);
+                    updateGauge(data.value);
+                    
+                    if (data.status === 'DANGER' && lastAlertStatus !== 'DANGER') {
+                        playAlertSound();
+                    } else if (data.status !== 'DANGER' && lastAlertStatus === 'DANGER') {
+                        stopAlertSound();
+                    }
+                    
+                    lastAlertStatus = data.status;
+                } else {
+                    console.log("Aucune donnee disponible");
+                }
+            } catch (error) {
+                console.error("Erreur latest:", error);
+            }
+        }
+
+        async function loadAllData() {
+            try {
+                const response = await fetch(`${API_BASE}/api/data/all?limit=30`);
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log("Charge", data.length, "donnees pour le graphique");
+                    updateChart(data);
+                }
+            } catch (error) {
+                console.error("Erreur all data:", error);
+            }
+        }
+
+        async function loadStatistics() {
+            try {
+                const response = await fetch(`${API_BASE}/api/stats`);
+                if (response.ok) {
+                    const stats = await response.json();
+                    document.getElementById('maxValue').textContent = `${stats.max.toFixed(0)}`;
+                    document.getElementById('avgValue').textContent = `${stats.avg.toFixed(0)}`;
+                    document.getElementById('totalMeasures').textContent = stats.total;
+                }
+            } catch (error) {
+                console.error("Erreur stats:", error);
+            }
+        }
+
+        async function loadConfig() {
+            try {
+                const response = await fetch(`${API_BASE}/api/config/threshold`);
+                if (response.ok) {
+                    const data = await response.json();
+                    currentThreshold = data.threshold;
+                    console.log("Seuil charge:", currentThreshold);
+                }
+            } catch (error) {
+                console.error("Erreur config:", error);
+            }
+        }
+
+        function updateCurrentValue(data) {
+            document.getElementById('currentValue').textContent = `${data.value.toFixed(0)}`;
+            
+            const timestamp = new Date(data.timestamp);
+            document.getElementById('lastUpdate').textContent = timestamp.toLocaleString('fr-FR');
+            
+            const statusBadge = document.getElementById('statusBadge');
+            const systemStatus = document.getElementById('systemStatus');
+            
+            const value = data.value;
+            
+            if (value >= 700) {
+                statusBadge.className = 'status-badge status-danger';
+                statusBadge.innerHTML = '<i class="fas fa-radiation"></i> DANGER';
+                systemStatus.innerHTML = '<i class="fas fa-radiation"></i> DANGER - Concentration Critique';
+                systemStatus.style.color = '#ef4444';
+            } else if (value >= 600) {
+                statusBadge.className = 'status-badge status-warning';
+                statusBadge.innerHTML = '<i class="fas fa-exclamation-triangle"></i> ATTENTION';
+                systemStatus.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Attention - Approche du Seuil';
+                systemStatus.style.color = '#f59e0b';
+            } else {
+                statusBadge.className = 'status-badge status-safe';
+                statusBadge.innerHTML = '<i class="fas fa-shield-alt"></i> SECURISE';
+                systemStatus.innerHTML = '<i class="fas fa-check-circle"></i> Normal';
+                systemStatus.style.color = '#10b981';
+            }
+        }
+
+        function updateChart(data) {
+            if (!chart) return;
+            
+            const last30 = data.slice(0, 30).reverse();
+            
+            chart.data.labels = last30.map(d => {
+                const date = new Date(d.timestamp);
+                return date.toLocaleTimeString('fr-FR');
+            });
+            
+            chart.data.datasets[0].data = last30.map(d => d.value);
+            chart.data.datasets[1].data = last30.map(() => 600);
+            chart.data.datasets[2].data = last30.map(() => 700);
+            
+            chart.update('none');
+        }
+
+        window.addEventListener('beforeunload', () => {
+            stopAutoRefresh();
+            stopAlertSound();
+        });
+        
+        console.log("=== DASHBOARD PRET ===");
+    </script>
+</body>
+</html>

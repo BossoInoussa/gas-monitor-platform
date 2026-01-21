@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Données - GasMonitor</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div class="logo-header">
+                    <div class="logo-icon-small">
+                        <i class="fas fa-wind"></i>
+                    </div>
+                    <h1><i class="fas fa-database"></i> Gestion des Données</h1>
+                </div>
+            </div>
+            <nav class="nav-menu">
+                <a href="/">
+                    <i class="fas fa-chart-line"></i> Dashboard
+                </a>
+                <a href="/data-page" class="active">
+                    <i class="fas fa-database"></i> Données
+                </a>
+                <a href="/settings">
+                    <i class="fas fa-cog"></i> Paramètres
+                </a>
+                <a href="/logout" class="logout-btn">
+                    <i class="fas fa-sign-out-alt"></i> Déconnexion
+                </a>
+            </nav>
+        </header>
+
+        <div id="alertContainer"></div>
+
+        <div class="controls">
+            <button onclick="refreshData()">
+                <i class="fas fa-sync-alt"></i> Actualiser
+            </button>
+            <button onclick="exportCSV()">
+                <i class="fas fa-file-csv"></i> Exporter CSV
+            </button>
+            <button onclick="clearData()">
+                <i class="fas fa-trash-alt"></i> Effacer Données
+            </button>
+        </div>
+
+        <!-- HISTORIQUE DES DONNÉES -->
+        <div class="card">
+            <h2><i class="fas fa-history"></i> Historique Complet des Données</h2>
+            <div class="data-filters">
+                <label>
+                    <i class="fas fa-filter"></i> Afficher:
+                    <select id="limitSelect" onchange="refreshData()">
+                        <option value="50">50 dernières</option>
+                        <option value="100" selected>100 dernières</option>
+                        <option value="200">200 dernières</option>
+                        <option value="500">500 dernières</option>
+                    </select>
+                </label>
+            </div>
+            <div style="overflow-x: auto;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Horodatage</th>
+                            <th>Valeur (ppm)</th>
+                            <th>État</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTableBody">
+                        <tr>
+                            <td colspan="4" style="text-align: center; color: #9ca3af;">
+                                Chargement...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ALERTES RÉCENTES -->
+        <div class="card">
+            <h2><i class="fas fa-exclamation-triangle"></i> Historique des Alertes</h2>
+            <div id="alertsHistory">
+                <p style="text-align: center; color: #9ca3af;">
+                    <i class="fas fa-spinner fa-spin"></i> Chargement...
+                </p>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p><i class="far fa-copyright"></i> 2026 GasMonitor Platform</p>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '';
+
+        async function refreshData() {
+            await Promise.all([
+                loadAllData(),
+                loadAlerts()
+            ]);
+            showNotification('Données actualisées', 'success');
+        }
+
+        async function loadAllData() {
+            const limit = document.getElementById('limitSelect').value;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/data/all?limit=${limit}`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    updateTable(data);
+                } else {
+                    console.error('Erreur chargement données');
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        async function loadAlerts() {
+            try {
+                const response = await fetch(`${API_BASE}/api/alerts?limit=50`);
+                
+                if (response.ok) {
+                    const alerts = await response.json();
+                    displayAlerts(alerts);
+                } else {
+                    console.error('Erreur chargement alertes');
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+            }
+        }
+
+        function updateTable(data) {
+            const tbody = document.getElementById('dataTableBody');
+            
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #9ca3af;">Aucune donnée</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = data.map(d => {
+                const timestamp = new Date(d.timestamp).toLocaleString('fr-FR');
+                const bgColor = d.status === 'DANGER' ? '#fee2e2' : 
+                               (d.status === 'ATTENTION' ? '#fef3c7' : 'white');
+                const textColor = d.status === 'DANGER' ? '#ef4444' : 
+                                 (d.status === 'ATTENTION' ? '#f59e0b' : '#10b981');
+                
+                return `
+                    <tr style="background: ${bgColor}">
+                        <td>${d.id}</td>
+                        <td>${timestamp}</td>
+                        <td><strong>${d.value.toFixed(1)} ppm</strong></td>
+                        <td style="color: ${textColor}; font-weight: bold;">${d.status}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function displayAlerts(alerts) {
+            const container = document.getElementById('alertsHistory');
+            
+            if (alerts.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #9ca3af;">Aucune alerte</p>';
+                return;
+            }
+            
+            container.innerHTML = alerts.map(alert => {
+                const timestamp = new Date(alert.timestamp).toLocaleString('fr-FR');
+                const emailStatus = alert.email_sent ? 
+                    '<i class="fas fa-check-circle"></i> Email envoyé' : 
+                    '<i class="fas fa-times-circle"></i> Email non envoyé';
+                
+                return `
+                    <div class="alert-item">
+                        <strong><i class="fas fa-radiation"></i> Alerte:</strong> ${alert.value.toFixed(1)} ppm (Seuil: ${alert.threshold} ppm)
+                        <div class="timestamp">
+                            <i class="far fa-clock"></i> ${timestamp} - ${emailStatus}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function exportCSV() {
+            try {
+                window.location.href = `${API_BASE}/api/export/csv`;
+                showNotification('Export CSV lancé', 'success');
+            } catch (error) {
+                console.error('Erreur:', error);
+                showNotification('Erreur d\'export', 'danger');
+            }
+        }
+
+        async function clearData() {
+            if (!confirm('⚠️ Êtes-vous sûr de vouloir effacer toutes les données ? Cette action est irréversible.')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/data/clear`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    showNotification('Données effacées avec succès', 'success');
+                    refreshData();
+                } else {
+                    showNotification('Erreur lors de l\'effacement', 'danger');
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                showNotification('Erreur de communication', 'danger');
+            }
+        }
+
+        function showNotification(message, type) {
+            const alertClass = type === 'success' ? 'alert-success' : 
+                              type === 'warning' ? 'alert-warning' : 
+                              type === 'info' ? 'alert-info' : 'alert-danger';
+            
+            const alert = document.createElement('div');
+            alert.className = `alert ${alertClass}`;
+            alert.textContent = message;
+            
+            const container = document.getElementById('alertContainer');
+            container.insertBefore(alert, container.firstChild);
+            
+            setTimeout(() => alert.remove(), 5000);
+        }
+
+        // Charger les données au démarrage
+        document.addEventListener('DOMContentLoaded', refreshData);
+    </script>
+</body>
+</html>
